@@ -53,9 +53,9 @@ RUN cp -a /srv/conda/envs/notebook/share/code-server /opt/code-server && \
     cp -a /srv/conda/envs/notebook/bin/node /opt/node/bin/ && \
     ! ldd /srv/conda/envs/notebook/bin/node | grep -q "not found" && \
     ldd /srv/conda/envs/notebook/bin/node \
-        | awk '$3 ~ "^/srv/conda/envs/notebook/lib/" {print $3}' \
+        | awk '$3 ~ "^/srv/conda/" {print $3}' \
         | xargs -r cp -L -t /opt/node/lib/ && \
-    ls /opt/node/lib/ && \
+    ls /opt/node/lib/libnode.so.* && \
     /opt/node/bin/node --version
 
 # Keep managed Python outside the home directory mounted by JupyterHub.
