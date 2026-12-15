@@ -91,7 +91,7 @@ RUN printf '%s\n' \
 RUN echo "Refreshing Python dependencies: ${PACKAGE_REFRESH}" && \
     uv pip install --upgrade \
     --python /srv/conda/envs/notebook/bin/python \
-    climakitae==1.5.10 \
+    climakitae==1.6.0 \
     cartopy \
     panel \
     hvplot \
