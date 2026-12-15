@@ -395,6 +395,9 @@ resource "helm_release" "daskhub" {
               c.Backend.cluster_options = cluster_options
               c.ClusterConfig.idle_timeout = ${var.dask_idle_timeout}
               c.ClusterConfig.cluster_max_cores = ${var.dask_cluster_max_cores}
+              # distributed >= 2026.x no longer ships the dask-scheduler/dask-worker scripts
+              c.ClusterConfig.scheduler_cmd = ["dask", "scheduler"]
+              c.ClusterConfig.worker_cmd = ["dask", "worker"]
             EOF
           }
         }
@@ -494,6 +497,9 @@ resource "helm_release" "dask_gateway_standalone" {
             c.Backend.cluster_options = cluster_options
             c.ClusterConfig.idle_timeout = ${var.dask_idle_timeout}
             c.ClusterConfig.cluster_max_cores = ${var.dask_cluster_max_cores}
+            # distributed >= 2026.x no longer ships the dask-scheduler/dask-worker scripts
+            c.ClusterConfig.scheduler_cmd = ["dask", "scheduler"]
+            c.ClusterConfig.worker_cmd = ["dask", "worker"]
           EOF
         }
       }
