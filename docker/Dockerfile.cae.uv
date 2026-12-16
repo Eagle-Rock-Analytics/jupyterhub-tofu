@@ -87,8 +87,8 @@ RUN printf '%s\n' \
 RUN echo "Refreshing Python dependencies: ${PACKAGE_REFRESH}" && \
     uv pip install --upgrade \
     --python /srv/conda/envs/notebook/bin/python \
-    climakitae==1.6.0 \
-    'xsdba>=0.8.0' \
+    climakitae==1.7.0 \
+    'xsdba<0.8' \
     cartopy \
     h5py \
     panel \
