@@ -90,6 +90,7 @@ RUN echo "Refreshing Python dependencies: ${PACKAGE_REFRESH}" && \
     climakitae==1.6.0 \
     'xsdba>=0.8.0' \
     cartopy \
+    h5py \
     panel \
     hvplot \
     folium \
@@ -150,7 +151,7 @@ RUN mkdir -p /tmp/pip && \
     echo "no-input = True" >> /tmp/pip_config.ini
 
 # Verify installation by checking key packages can be imported
-RUN /srv/conda/envs/notebook/bin/python -c "import climakitae; import xarray; import dask; import jupyterlab; print('✓ All core packages installed')"
+RUN /srv/conda/envs/notebook/bin/python -c "import climakitae; import xarray; import dask; import h5py; import jupyterlab; print('✓ All core packages installed')"
 
 # Set notebook env as default for system shell
 ENV PATH=/srv/conda/envs/notebook/bin:$PATH
