@@ -5,7 +5,7 @@
 # - VSCode, RStudio, Desktop (from py-rocket-base)
 # - climakitae + full Jupyter stack as default kernel
 # - Uses uv for fast, deterministic package installation
-# - Single virtual environment replaces base notebook env
+# - Managed Python replaces the base notebook environment
 #
 # Build:
 #   docker build -f Dockerfile.cae.uv -t cae-notebook:test .
@@ -39,9 +39,8 @@ RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/aws
 RUN curl -sSL https://rclone.org/install.sh | bash
 
 # =============================================================================
-# Create Python environment directly in /srv/conda/envs/notebook
+# Create Python environment at /srv/conda/envs/notebook
 # =============================================================================
-# By creating the venv directly where it's used, we avoid symlink issues
 WORKDIR /srv/conda/envs/notebook
 
 # code-server is bundled in the base notebook environment. Preserve its Node
@@ -61,13 +60,19 @@ RUN cp -a /srv/conda/envs/notebook/share/code-server /opt/code-server && \
 # Keep managed Python outside the home directory mounted by JupyterHub.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python
 
-# Create virtual environment with Python 3.12.14 or newer in the 3.12 series
+# Use a non-venv Python so pip can install to the persistent user site.
+# The image owns this Python, so it can remove uv's externally-managed marker.
 RUN echo "Creating Python >=3.12.14,<3.13 environment: ${PACKAGE_REFRESH}" && \
-    uv venv --clear --force --managed-python --python '>=3.12.14,<3.13' /srv/conda/envs/notebook && \
+    uv python install --no-bin '>=3.12.14,<3.13' && \
+    python_bin="$(uv python find --managed-python --no-project '>=3.12.14,<3.13')" && \
+    python_prefix="$(dirname "$(dirname "${python_bin}")")" && \
+    rm -rf /srv/conda/envs/notebook && \
+    ln -s "${python_prefix}" /srv/conda/envs/notebook && \
+    rm /srv/conda/envs/notebook/lib/python3.12/EXTERNALLY-MANAGED && \
     /srv/conda/envs/notebook/bin/python -c \
     'import sys; assert sys.version_info >= (3, 12, 14) and sys.version_info < (3, 13), sys.version; print(f"Using Python {sys.version.split()[0]}")'
 
-# Give the venv a conda-meta/history stub so the base image's `conda` still
+# Give the environment a conda-meta/history stub so the base image's `conda` still
 # recognizes /srv/conda/envs/notebook as an environment (falls back to listing
 # packages via site-packages metadata) instead of raising
 # DirectoryNotACondaEnvironmentError on `conda list`/`conda info`.
@@ -85,8 +90,11 @@ RUN printf '%s\n' \
 # Install all packages needed for JupyterHub with climakitae
 # climakitae brings xarray, dask, pandas, numpy, and scientific stack
 RUN echo "Refreshing Python dependencies: ${PACKAGE_REFRESH}" && \
-    uv pip install --upgrade \
+    uv pip install --system --upgrade \
     --python /srv/conda/envs/notebook/bin/python \
+    pip \
+    setuptools \
+    wheel \
     climakitae==1.7.0 \
     'xsdba<0.8' \
     cartopy \
@@ -117,22 +125,8 @@ RUN echo "Refreshing Python dependencies: ${PACKAGE_REFRESH}" && \
     jupytext \
     ipdb
 
-RUN printf '%s\n' \
-    'import importlib' \
-    'import site' \
-    'import sys' \
-    '' \
-    'user_site = site.getusersitepackages()' \
-    'site.addsitedir(user_site)' \
-    '' \
-    'sys.path[:] = [path for path in sys.path if path != user_site]' \
-    'sys.path.insert(1 if sys.path and sys.path[0] == "" else 0, user_site)' \
-    '' \
-    'try:' \
-    '    importlib.import_module("usercustomize")' \
-    'except ImportError:' \
-    '    pass' \
-    > /srv/conda/envs/notebook/lib/python3.12/site-packages/sitecustomize.py
+COPY sitecustomize.py /tmp/cae-sitecustomize.py
+RUN cp /tmp/cae-sitecustomize.py /srv/conda/envs/notebook/lib/python3.12/site-packages/sitecustomize.py
 
 # Register the kernel with proper display name
 RUN /srv/conda/envs/notebook/bin/python -m ipykernel install \
@@ -142,13 +136,6 @@ RUN /srv/conda/envs/notebook/bin/python -m ipykernel install \
 
 # Create 'cae' symlink for backward compatibility
 RUN ln -s /srv/conda/envs/notebook /srv/conda/envs/cae
-
-# Configure pip to prefer user installs and upgrade packages
-# This ensures pip install --user works even when packages exist in base environment
-RUN mkdir -p /tmp/pip && \
-    echo "[global]" > /tmp/pip_config.ini && \
-    echo "upgrade-strategy = eager" >> /tmp/pip_config.ini && \
-    echo "no-input = True" >> /tmp/pip_config.ini
 
 # Verify installation by checking key packages can be imported
 RUN /srv/conda/envs/notebook/bin/python -c "import climakitae; import xarray; import dask; import h5py; import jupyterlab; print('✓ All core packages installed')"
@@ -185,12 +172,8 @@ RUN --mount=type=tmpfs,target=/home/${NB_USER} \
     'import pathlib, sys; assert sys.version_info >= (3, 12, 14) and sys.version_info < (3, 13), sys.version; assert pathlib.Path(sys.executable).resolve().is_relative_to("/opt/uv/python"), sys.executable' && \
     /srv/conda/envs/notebook/bin/jupyterhub-singleuser --version
 
-# Configure pip for user installations
-# This ensures pip install --user works correctly even when packages exist in base environment
-RUN mkdir -p ~/.pip && \
-    echo "[global]" > ~/.pip/pip.conf && \
-    echo "upgrade-strategy = eager" >> ~/.pip/pip.conf && \
-    echo "no-input = True" >> ~/.pip/pip.conf
+COPY --chmod=755 test-pip-install.sh /tmp/test-pip-install.sh
+RUN /tmp/test-pip-install.sh
 
 # Install code-server extensions as user
 RUN install_extension() { \
